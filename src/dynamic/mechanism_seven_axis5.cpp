@@ -45,7 +45,7 @@ namespace aris::dynamic{
 		model->setMechanismType("SevenAxis5");
 
 		////////////////////////////  DH  /////////////////////////////
-		model->variablePool().add<aris::dynamic::MatrixVariable>("dh", aris::core::Matrix({ param.d1, param.d2, param.d3 }));
+		model->variablePool().add<aris::dynamic::MatrixVariable>("dh", aris::core::Matrix({ param.d1, param.d3, param.d5, param.d7 }));
 		model->variablePool().add<aris::dynamic::MatrixVariable>("tool0_pe", aris::core::Matrix(1, 6, param.tool0_pe));
 		model->variablePool().add<aris::dynamic::StringVariable>("tool0_pe_type", param.tool0_pe_type.empty() ? std::string("321") : param.tool0_pe_type);
 		model->variablePool().add<aris::dynamic::MatrixVariable>("base_pe", aris::core::Matrix(1, 6, param.base2ref_pe));
@@ -58,8 +58,8 @@ namespace aris::dynamic{
 		model->environment().setGravity(gravity);
 
 		////////////////////////////  EE  /////////////////////////////
-		// 末端法兰位于末端链（z 方向叠加 d1+d2+d3）处 //
-		const double axis_7_pe[]{ 0.0, 0.0, param.d1 + param.d2 + param.d3, 0.0, 0.0 ,0.0 };
+		// 末端法兰位于末端链（z 方向叠加 d1+d3+d5+d7）处 //
+		const double axis_7_pe[]{ 0.0, 0.0, param.d1 + param.d3 + param.d5 + param.d7, 0.0, 0.0 ,0.0 };
 		double axis_7_pm[16];
 		double ee_i_pm[16], ee_i_wrt_axis_7_pm[16];
 		double ee_j_pm[16]{ 1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1 };
@@ -79,14 +79,14 @@ namespace aris::dynamic{
 		auto &p7 = model->partPool().add<Part>("L7", param.iv_vec.size() == 7 ? param.iv_vec[6].data() : default_iv, ee_i_pm);
 
 		////////////////////////////  JOINTS  /////////////////////////////
-		// 转轴序列 z-x-z-x-z-x-y，偏移均为相对上一关节的 z 方向 //
-		const double j1_pos[3]{ 0.0, 0.0, 0.0 };
-		const double j2_pos[3]{ 0.0, 0.0, 0.0 };
-		const double j3_pos[3]{ 0.0, 0.0, 0.0 };
-		const double j4_pos[3]{ 0.0, 0.0, param.d1 };
-		const double j5_pos[3]{ 0.0, 0.0, param.d1 };
-		const double j6_pos[3]{ 0.0, 0.0, param.d1 + param.d2 };
-		const double j7_pos[3]{ 0.0, 0.0, param.d1 + param.d2 + param.d3 };
+		// 转轴序列 z-x-z-x-z-x-y，d1 为基座偏移，d3/d5/d7 为相对上一关节的 z 方向偏移 //
+		const double j1_pos[3]{ 0.0, 0.0, param.d1 };
+		const double j2_pos[3]{ 0.0, 0.0, param.d1 };
+		const double j3_pos[3]{ 0.0, 0.0, param.d1 };
+		const double j4_pos[3]{ 0.0, 0.0, param.d1 + param.d3 };
+		const double j5_pos[3]{ 0.0, 0.0, param.d1 + param.d3 };
+		const double j6_pos[3]{ 0.0, 0.0, param.d1 + param.d3 + param.d5 };
+		const double j7_pos[3]{ 0.0, 0.0, param.d1 + param.d3 + param.d5 + param.d7 };
 
 		const double j1_axis[3]{ 0.0, 0.0, 1.0 };
 		const double j2_axis[3]{ 1.0, 0.0, 0.0 };
@@ -208,18 +208,19 @@ namespace aris::dynamic{
         //      EE
         //      o        y      ---
         //                       |
-        //                       d3
+        //                       d7
         //                       |
         //     ---       x      ---
         //      |        z       |
-        //                       d2
+        //                       d5
         //                       |
         //     ---       x      ---                                                            
         //                       |
-        //                       d1
+        //                       d3
         //      |        z       |   
         //     ---       x      ---
         //      |        z    
+        //                       d1
         //     BASE
         //
         //  A 坐标系为前3轴的交点， z 轴和 1 轴平行， y 轴和 2 轴平行
@@ -244,8 +245,8 @@ namespace aris::dynamic{
         // 	    0,  0, 0, 1,];
         //
         // pm4 = [  1,  0,  0, 0,
-        // 	     0, c4,-s4, d1*s4,
-        // 	     0, s4, c4, d1*(1-c4),
+        // 	     0, c4,-s4, d3*s4,
+        // 	     0, s4, c4, d3*(1-c4),
         // 	     0,  0,  0, 1,];
         //
         // pm5 = [c5,-s5, 0, 0,
@@ -254,13 +255,13 @@ namespace aris::dynamic{
         // 	    0,  0, 0, 1,];
         //
         // pm6 = [  1,  0,  0, 0,
-        // 	     0, c6,-s6, (d1+d2)*s6,
-        // 	     0, s6, c6, (d1+d2)*(1-c6),
+        // 	     0, c6,-s6, (d3+d5)*s6,
+        // 	     0, s6, c6, (d3+d5)*(1-c6),
         // 	     0,  0,  0, 1,];
         //
-        // pm7 = [c7, 0, s7, -(d1+d2+d3)*s7,
+        // pm7 = [c7, 0, s7, -(d3+d5+d7)*s7,
         // 	    0, 1,  0, 0,
-        //       -s7, 0, c7, (d1+d2+d3)*(1-c7),
+        //       -s7, 0, c7, (d3+d5+d7)*(1-c7),
         // 	    0, 0,  0, 1,];
 
         // 后四根转轴产生的位姿运动：
@@ -270,8 +271,8 @@ namespace aris::dynamic{
         // 	    0, 0,  0, 1,];
         //
         // inv_pm6 = [  1,  0,  0, 0,
-        // 	     0, c6, s6, d*s6,
-        // 	     0,-s6, c6, -d*(1-c6),
+        // 	     0, c6, s6, (d3+d5)*s6,
+        // 	     0,-s6, c6, -(d3+d5)*(1-c6),
         // 	     0,  0,  0, 1,];
         //
         // inv_pm5 = [c5,s5, 0, 0,
@@ -280,32 +281,32 @@ namespace aris::dynamic{
         // 	    0, 0, 0, 1,];
         //
         // inv_pm4 = [  1,  0,  0, 0,
-        // 	     0, c4, s4, e*s4,
-        // 	     0,-s4, c4, -e*(1-c4),
+        // 	     0, c4, s4, d3*s4,
+        // 	     0,-s4, c4, -d3*(1-c4),
         // 	     0,  0,  0, 1,];
 
         // 假设 x，y，z 为 A 在 D 下的坐标，有：
-        // [x,y,z,1]' = inv_pm7*inv_pm6*inv_pm5*inv_pm4*[0;0;-(d1+d2+d3);1]
+        // [x,y,z,1]' = inv_pm7*inv_pm6*inv_pm5*inv_pm4*[0;0;-(d3+d5+d7);1]
         //
         // 上式展开，并做如下变化可得（t6 = tan（q6））： 
         //
-        //                              -d1*s4*s5    == x*c7+z*s7
-        //       d3 + d2*c6 + d1*c4*c6 - d1*s4*c5*s6 == x*s7-z*c7
-        //   -d3*t6 - d2*s6 - d1*c4*s6 - d1*s4*c5*c6 == y - d3*t6
+        //                              -d3*s4*s5    == x*c7+z*s7
+        //       d7 + d5*c6 + d3*c4*c6 - d3*s4*c5*s6 == x*s7-z*c7
+        //   -d7*t6 - d5*s6 - d3*c4*s6 - d3*s4*c5*c6 == y - d7*t6
         // 
         // 1-3式两侧平方和，可以消去 q7 与 q5 影响，可得：
-        // A = (2*d1*d2*c6 + 2*d1*d3);
-        // B = (x*x+z*z+y*y-d1^2-d2^2-d3^2)*c6 - 2*y*d3*s6 - 2*d2*d3;
+        // A = (2*d3*d5*c6 + 2*d3*d7);
+        // B = (x*x+z*z+y*y-d3^2-d5^2-d7^2)*c6 - 2*y*d7*s6 - 2*d5*d7;
         // q4 = acos(B/A) or -acos(B/A)
         // 
         // 进一步：
-        // C = -d1*s4*c6;
-        // D = y + d2*s6 + d1*c4*s6;
+        // C = -d3*s4*c6;
+        // D = y + d5*s6 + d3*c4*s6;
         // q5 = acos(D/C) or -acos(D/C)
         //
         // 进一步：
-        // E = -d1*s4*s5;
-        // F = d3 + d2*c6 + d1*c4*c6 - d1*s4*c5*s6;
+        // E = -d3*s4*s5;
+        // F = d7 + d5*c6 + d3*c4*c6 - d3*s4*c5*s6;
         // q7 = atan2((E*z + F*x),(E*x - F*z));
         //
         // 求出 q4, q5, q6, q7 后，可以求得：
@@ -319,11 +320,18 @@ namespace aris::dynamic{
 		const double* ee_pm = ee_pos;
 		const double axis_angle = ee_pos[16];
 
-		const double d1 = param.d1, d2 = param.d2, d3 = param.d3;
+		const double d1 = param.d1; // 基座偏移（法兰盘到基础坐标系）
+		const double d3 = param.d3; // 第一段连杆偏移
+		const double d5 = param.d5; // 第二段连杆偏移
+		const double d7 = param.d7; // 第三段连杆偏移
 
-		// A 在 ground 中的位姿（base2ref），以及 tool0 相对 D 的位姿 //
-		double pm_A_in_Ground[16];
+		// A 在 ground 中的位姿（base2ref 叠加基座偏移 d1），以及 tool0 相对 D 的位姿 //
+		double pm_A_in_Ground[16], pm_A_in_Base[16], pm_tem[16];
 		s_pe2pm(param.base2ref_pe, pm_A_in_Ground, param.base2ref_pe_type.empty() ? "321" : param.base2ref_pe_type.c_str());
+		double a_pe[6]{ 0.0, 0.0, d1, 0.0, 0.0, 0.0 };
+		s_pe2pm(a_pe, pm_A_in_Base, "321");
+		s_pm_dot_pm(pm_A_in_Ground, pm_A_in_Base, pm_tem);
+		std::copy(pm_tem, pm_tem + 16, pm_A_in_Ground);
 		double pm_EE_in_D[16];
 		s_pe2pm(param.tool0_pe, pm_EE_in_D, param.tool0_pe_type.empty() ? "321" : param.tool0_pe_type.c_str());
 
@@ -345,8 +353,8 @@ namespace aris::dynamic{
 		const double c6 = std::cos(q[5]), s6 = std::sin(q[5]);
 
 		// 求 q4 //
-		const double A = 2 * d1*d2*c6 + 2 * d1*d3;
-		const double B = (x*x + z*z + y*y - d1*d1 - d2*d2 - d3*d3)*c6 - 2 * y*d3*s6 - 2 * d2*d3;
+		const double A = 2 * d3*d5*c6 + 2 * d3*d7;
+		const double B = (x*x + z*z + y*y - d3*d3 - d5*d5 - d7*d7)*c6 - 2 * y*d7*s6 - 2 * d5*d7;
 		if (std::abs(A) < 1e-12) return -1;
 		const double cq4 = B / A;
 		if (cq4 > 1.0 || cq4 < -1.0) return -1;
@@ -354,8 +362,8 @@ namespace aris::dynamic{
 		const double s4 = std::sin(q[3]), c4 = std::cos(q[3]);
 
 		// 求 q5 //
-		const double C = -d1*s4*c6;
-		const double D = y + d2*s6 + d1*c4*s6;
+		const double C = -d3*s4*c6;
+		const double D = y + d5*s6 + d3*c4*s6;
 		if (std::abs(C) < 1e-12) return -1;
 		const double cq5 = D / C;
 		if (cq5 > 1.0 || cq5 < -1.0) return -1;
@@ -363,8 +371,8 @@ namespace aris::dynamic{
 		const double s5 = std::sin(q[4]), c5 = std::cos(q[4]);
 
 		// 求 q7 //
-		const double E = -d1*s4*s5;
-		const double F = d3 + d2*c6 + d1*c4*c6 - d1*s4*c5*s6;
+		const double E = -d3*s4*s5;
+		const double F = d7 + d5*c6 + d3*c4*c6 - d3*s4*c5*s6;
 		if (std::abs(E*x - F*z) < 1e-12 && std::abs(E*z + F*x) < 1e-12)
 			q[6] = current_input[6];
 		else
