@@ -455,6 +455,29 @@ namespace aris::dynamic{
 		imp_->M7 = &model()->motionPool().at(6);
 
 		imp_->EE = dynamic_cast<GeneralMotion*>(&model()->generalMotionPool().at(0));
+
+		// 从 variable_pool 恢复 DH 参数：
+		// createModelSevenAxis5 里虽然把 param 缓存进了 Imp，但模型从 XML 反序列化
+		// （真机加载 seven5.xml 的路径）时 Imp 不会自动填充，必须在此处重新读取，
+		// 否则反解用的 d1/d3/d5/d7 全为 0，反解必然失败。
+		if (auto dh = dynamic_cast<aris::dynamic::MatrixVariable*>(model()->findVariable("dh"))) {
+			imp_->seven_axis_param.d1 = dh->data().data()[0];
+			imp_->seven_axis_param.d3 = dh->data().data()[1];
+			imp_->seven_axis_param.d5 = dh->data().data()[2];
+			imp_->seven_axis_param.d7 = dh->data().data()[3];
+		}
+		if (auto tool0_pe = dynamic_cast<aris::dynamic::MatrixVariable*>(model()->findVariable("tool0_pe"))) {
+			std::copy_n(tool0_pe->data().data(), 6, imp_->seven_axis_param.tool0_pe);
+		}
+		if (auto tool0_pe_type = dynamic_cast<aris::dynamic::StringVariable*>(model()->findVariable("tool0_pe_type"))) {
+			imp_->seven_axis_param.tool0_pe_type = tool0_pe_type->data();
+		}
+		if (auto base_pe = dynamic_cast<aris::dynamic::MatrixVariable*>(model()->findVariable("base_pe"))) {
+			std::copy_n(base_pe->data().data(), 6, imp_->seven_axis_param.base2ref_pe);
+		}
+		if (auto base_pe_type = dynamic_cast<aris::dynamic::StringVariable*>(model()->findVariable("base_pe_type"))) {
+			imp_->seven_axis_param.base2ref_pe_type = base_pe_type->data();
+		}
 	}
 
 	auto SevenAxisInverseKinematicSolver5::kinPos()->int{
