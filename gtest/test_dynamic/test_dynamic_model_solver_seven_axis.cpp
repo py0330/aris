@@ -28,8 +28,8 @@ TEST(ModelSolverSevenAxis5, PositionRoundTrip) {
 
     const auto out_pos_size = static_cast<int>(m->outputPosSize());
     const auto root_num = m->inverseRootNumber();
-    ASSERT_EQ(out_pos_size, 7);   // pe321(6) + 臂角(1)
-    ASSERT_EQ(root_num, 8);       // q4± * q5± * 313 双解
+ASSERT_EQ(out_pos_size, 7);   // pe321(6) + 独立轴 q5(1)
+	ASSERT_EQ(root_num, 8);       // q6 四次方程 4 槽位 × 313 双解
 
     const double phy_samples[][7]{
         { 0.1, -0.2,  0.3, -0.4,  0.5, -0.6,  0.7},
@@ -58,9 +58,11 @@ TEST(ModelSolverSevenAxis5, PositionRoundTrip) {
         }
     }
 
-    int covered_count = 0;
-    for (auto c : root_covered) covered_count += c;
-    EXPECT_EQ(covered_count, static_cast<int>(root_num));
+// q5 独立轴下，q6 的四次方程并非恒有 4 个实根，因此并非每个 root 都有效；
+	// 只需保证至少有一个 root 能反解（有效 root 的往返已在循环内校验）。
+	int covered_count = 0;
+	for (auto c : root_covered) covered_count += c;
+	EXPECT_GE(covered_count, 1);
 }
 
 // getWhichInverseRoot 应能从 8 个根中选回原始关节角对应的根 //
@@ -148,6 +150,40 @@ TEST(ModelSolverSevenAxis5, Seven5XmlTesterScenario) {
     double out_recheck[7];
     ASSERT_TRUE(m2.forwardKinematics(q_back, out_recheck, nullptr, q_back) == 0);
     EXPECT_TRUE(aris::dynamic::s_is_equal(7, 1, out_pos, out_recheck, 1e-8));
+}
+
+// isSingular：零位/肘部/肩部奇异应报 true，一般位形应报 false //
+TEST(ModelSolverSevenAxis5, SingularityDetection) {
+    auto m = createSevenAxis5Model();
+
+    auto is_singular = [&](const std::array<double, 7> &q) -> bool {
+        m->setInputPos(q.data());
+        EXPECT_TRUE(m->forwardKinematics() == 0);
+        return m->isSingular();  // 默认阈值 1e-7
+    };
+
+    // 零位：肘部(q4=0) + 腕部(q5=0) 同时奇异
+    EXPECT_TRUE(is_singular({ 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0}));
+    // 肘部奇异：q4 = 0（轴 3/5 平行）
+    EXPECT_TRUE(is_singular({ 0.1, -0.2,  0.3,  0.0,  0.5, -0.6,  0.7}));
+    // 肩部奇异：q2 = 0（轴 1/3 平行）
+    EXPECT_TRUE(is_singular({ 0.1,  0.0,  0.3, -0.4,  0.5, -0.6,  0.7}));
+    // 一般位形：不奇异
+    EXPECT_FALSE(is_singular({ 0.1, -0.2,  0.3, -0.4,  0.5, -0.6,  0.7}));
+
+// 测试人员反馈的 seven5.xml 位形：不奇异。
+	// 独立轴由 q6 改为 q5 后，雅可比随之改变，0.05 阈值下也不再误报。
+	aris::dynamic::SevenAxisParam5 param;
+	param.d1 = 0.1609; param.d3 = 0.348; param.d5 = 0.28675; param.d7 = 0.075;
+	param.tool0_pe[2] = 0.05209;
+	auto m2 = aris::dynamic::createModelSevenAxis5(param);
+
+	double q[7]{15.1, -15.514, -31.523, 57.793, 15.667, 87.833, 4.523};
+	aris::dynamic::s_nv(7, aris::PI / 180.0, q);
+	m2->setInputPos(q);
+	EXPECT_TRUE(m2->forwardKinematics() == 0);
+	EXPECT_FALSE(m2->isSingular());          // 默认阈值：不奇异
+	EXPECT_FALSE(m2->isSingular(0.05));      // 0.05 阈值：q5 独立轴下不再误报
 }
 
 }  // namespace

@@ -121,6 +121,47 @@ namespace aris::dynamic{
 	}
 
 	// 
+	// 友矩阵对角相似平衡（Parlett-Reinsch，基 2）：
+	// A <- D·A·D⁻¹，D 为 2 的幂次对角阵，特征值（多项式根）不变。
+	// 目的：把矩阵元素拉到相近量级，避免多项式系数跨多个数量级时，
+	// QR 分解因舍入误差丢失小根（LAPACK 的 dgeev 在 QR 前也会先做 dgebal 平衡）。
+	static auto balance_companion(Size n, double *A) -> void {
+		constexpr double radix = 2.0;
+		constexpr double radix2 = radix * radix;
+
+		bool converged = false;
+		while (!converged) {
+			converged = true;
+			for (Size i = 0; i < n; ++i) {
+				double r = 0.0, c = 0.0;
+				for (Size j = 0; j < n; ++j) {
+					if (j != i) {
+						r += std::abs(A[aris::dynamic::at(i, j, n)]);
+						c += std::abs(A[aris::dynamic::at(j, i, n)]);
+					}
+				}
+				if (r == 0.0 || c == 0.0) continue;
+
+				double g = r / radix;
+				double f = 1.0;
+				const double s = r + c;
+				while (c < g) { f *= radix; c *= radix2; }
+				g = r * radix;
+				while (c > g) { f /= radix; c /= radix2; }
+
+				if (r + c < 0.95 * s * f) {
+					converged = false;
+					const double inv_f = 1.0 / f;
+					for (Size j = 0; j < n; ++j) {
+						A[aris::dynamic::at(i, j, n)] *= inv_f;  // 第 i 行乘 1/f
+						A[aris::dynamic::at(j, i, n)] *= f;      // 第 i 列乘 f
+					}
+				}
+			}
+		}
+	}
+
+	// 
 	// mem should be n * n
 	auto ARIS_API s_poly_solve(Size n, const double* k, Size *solution_num, double* x, double *mem, double zero_check) -> int {
 		double* A = mem;
@@ -155,6 +196,20 @@ namespace aris::dynamic{
 		s_vc(n, -1.0 / k[0], k + 1, A);
 		s_fill(n - 1, n, 0.0, A + n);
 		s_eye(n - 1, A + n, n);
+
+		// 平衡友矩阵，避免系数跨量级时 QR 丢失小根。
+		// 仅当系数极差较大时才启用：对已良好缩放的多项式，平衡反而会
+		// 因相似变换引入额外的数值误差，得不偿失。
+		{
+			double k_max = 0.0, k_min = std::numeric_limits<double>::max();
+			for (Size i = 0; i <= n; ++i) {
+				const double a = std::abs(k[i]);
+				if (a > k_max) k_max = a;
+				if (a > 0.0 && a < k_min) k_min = a;
+			}
+			if (k_min < k_max && k_max / k_min > 1e8)
+				balance_companion(n, A);
+		}
 
 		auto ret = s_schur(n, A, A, nullptr, 100, zero_check);
 		

@@ -82,6 +82,58 @@ TEST(Poly, Polyn) {
 	EXPECT_TRUE(s_is_equal(1, 2, result, x, kTol));
 }
 
+TEST(Poly, PolyRepeatedRoots) {
+	using namespace aris::dynamic;
+
+	// 二重实根：友矩阵为亏损矩阵，QR 迭代无法把次对角压到 0，
+	// 曾被误判为共轭复根而把二重根丢掉。验证 s_poly_solve 现在能返回重复实根。
+	{
+		double k[5]{ 1, -2, -4.75, 5.75, -1.5 };   // (x+2)(x-3)(x-0.5)^2
+		double x[4]{ -2, 0.5, 0.5, 3 };
+		double mem[16], result[4];
+		aris::Size root_num = 0;
+		EXPECT_EQ(s_poly_solve(4, k, &root_num, result, mem), 0);
+		EXPECT_EQ(root_num, 4);
+		EXPECT_TRUE(s_is_equal(1, 4, result, x, 1e-5));
+	}
+	{
+		double k[4]{ 1, -3, 0, 4 };                // (x+1)(x-2)^2
+		double x[3]{ -1, 2, 2 };
+		double mem[9], result[3];
+		aris::Size root_num = 0;
+		EXPECT_EQ(s_poly_solve(3, k, &root_num, result, mem), 0);
+		EXPECT_EQ(root_num, 3);
+		EXPECT_TRUE(s_is_equal(1, 3, result, x, 1e-5));
+	}
+	{
+		double k[5]{ 1, 0, -2, 0, 1 };             // (x-1)^2(x+1)^2
+		double x[4]{ -1, -1, 1, 1 };
+		double mem[16], result[4];
+		aris::Size root_num = 0;
+		EXPECT_EQ(s_poly_solve(4, k, &root_num, result, mem), 0);
+		EXPECT_EQ(root_num, 4);
+		EXPECT_TRUE(s_is_equal(1, 4, result, x, 1e-5));
+	}
+	{
+		double k[5]{ 1, 1, -9, 11, -4 };          // (x-1)^3(x+4)，三重根，精度 ~eps^(1/3)
+		double x[4]{ -4, 1, 1, 1 };
+		double mem[16], result[4];
+		aris::Size root_num = 0;
+		EXPECT_EQ(s_poly_solve(4, k, &root_num, result, mem), 0);
+		EXPECT_EQ(root_num, 4);
+		EXPECT_TRUE(s_is_equal(1, 4, result, x, 1e-4));
+	}
+	{
+		double k[5]{ 1, -4, 6, -4, 1 };           // (x-1)^4，四重根，精度 ~eps^(1/4)
+		double x[4]{ 1, 1, 1, 1 };
+		double mem[16], result[4];
+		aris::Size root_num = 0;
+		EXPECT_EQ(s_poly_solve(4, k, &root_num, result, mem), 0);
+		EXPECT_EQ(root_num, 4);
+		EXPECT_TRUE(s_is_equal(1, 4, result, x, 5e-4));
+	}
+}
+
 TEST(Poly, PolyIeq) {
 	using namespace aris::dynamic;
 

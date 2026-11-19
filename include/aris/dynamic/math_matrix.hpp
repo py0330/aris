@@ -1821,11 +1821,28 @@ namespace aris::dynamic{
 			auto& T_iup1_iu = T[at(iu - 1, iu, t_t)];
 
 			double p = double(0.5) * (T_iup1_iup1 - T_iu_iu);
-			double q = p * p + T_iu_iup1 * T_iup1_iu;   // q = tr^2 / 4 - det = discr/4
+			double q = p * p + T_iu_iup1 * T_iup1_iu;   // q = tr^2 / 4 - det = discr/4（p、q 对 exshift 不变）
+
 			T_iu_iu += exshift;
 			T_iup1_iup1 += exshift;
 
-			if (q >= double(0)) { // Two real eigenvalues
+			// 注意：块尺度必须用加回 exshift 后的真实对角值，否则异常位移会让尺度
+			// 严重偏小、合并阈值失真，导致重根仍被误判成复根。
+			const double q_scale = std::abs(T_iup1_iup1) + std::abs(T_iu_iu);
+
+			// (1) 二重实根：亏损块使 QR 迭代无法把次对角压到 0，q 会因舍入停在机器精度
+			//     量级的微小负值，被误判成共轭复根而把根丢掉——按实根走 Givens（与 U 相容）。
+			const double q_tol = 16.0 * std::numeric_limits<double>::epsilon() * q_scale * q_scale;
+
+			// (2) 三重及以上重根：QR 遗留的“伪共轭复根”块虚部约 eps^(1/k)·|特征值|，
+			//     同样会把根丢掉。虚部低于合并阈值时按二重实根合并。仅在不求特征向量
+			//     （U == nullptr，即 s_poly_solve 路径）时合并，以免破坏 U 与 T 的相似关系。
+			const double imag = (q < double(0)) ? std::sqrt(-q) : double(0);
+			const double eig_scale = double(0.5) * q_scale;
+			const double imag_tol = 4.0 * std::pow(std::numeric_limits<double>::epsilon(), 0.25) * eig_scale;
+			const bool merge_repeated = (q < -q_tol) && (imag <= imag_tol) && (U == nullptr);
+
+			if (q >= double(0) || q >= -q_tol) { // Two real eigenvalues (incl. exact double root)
 				double z = std::sqrt(std::abs(q));
 
 				double theta;
@@ -1836,6 +1853,13 @@ namespace aris::dynamic{
 				if (U) {
 					s_givens_apply(m, iu - 1, iu, theta, U, aris::dynamic::T(u_t));
 				}
+			}
+			else if (merge_repeated) { // 伪复根：按二重实根合并（取两对角元均值）
+				const double mean = double(0.5) * (T_iup1_iup1 + T_iu_iu);
+				T_iup1_iup1 = mean;
+				T_iu_iu = mean;
+				T_iu_iup1 = double(0);
+				T_iup1_iu = double(0);
 			}
 
 			if (iu > 1)
@@ -1993,6 +2017,10 @@ namespace aris::dynamic{
 				compute_shift(iu, iter, T, t_t, exshift, shift_info);
 				iter = iter + 1;
 				totalIter = totalIter + 1;
+
+				// 超过迭代上限则放弃，避免不收敛时死循环；返回值非零由调用方判定失败 //
+				if (totalIter > max_iter) break;
+
 				Size im;
 
 				init_francis_QR_step(il, iu, shift_info, T, t_t, im, first_householder_vec);
