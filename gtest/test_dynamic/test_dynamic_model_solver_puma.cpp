@@ -13,7 +13,7 @@ struct MotorScaleCase {
     double offset;
 };
 
-auto createPumaModel() -> std::unique_ptr<aris::dynamic::Model> {
+auto buildPumaModel(const double tool0_pe[6], const double base2ref_pe[6]) -> std::unique_ptr<aris::dynamic::Model> {
     aris::dynamic::PumaParam param;
     param.d1 = 0.3295;
     param.a1 = 0.04;
@@ -23,22 +23,19 @@ auto createPumaModel() -> std::unique_ptr<aris::dynamic::Model> {
     param.d4 = 0.28;
     param.install_method = 0;
 
-    // Match the historical EE frames used by legacy tests.
-    param.tool0_pe[0] = -0.005;
-    param.tool0_pe[1] = 0.05;
-    param.tool0_pe[2] = 0.0005;
-    param.tool0_pe[3] = 0.1;
-    param.tool0_pe[4] = 0.03;
-    param.tool0_pe[5] = 0.15;
-
-    param.base2ref_pe[0] = 0.013;
-    param.base2ref_pe[1] = -0.15;
-    param.base2ref_pe[2] = 0.1;
-    param.base2ref_pe[3] = 0.01;
-    param.base2ref_pe[4] = 0.02;
-    param.base2ref_pe[5] = 0.2;
+    for (int i = 0; i < 6; ++i) {
+        param.tool0_pe[i] = tool0_pe[i];
+        param.base2ref_pe[i] = base2ref_pe[i];
+    }
 
     return aris::dynamic::createModelPuma(param);
+}
+
+auto createPumaModel() -> std::unique_ptr<aris::dynamic::Model> {
+    // Match the historical EE frames used by legacy tests.
+    const double tool0_pe[6]{-0.005, 0.05, 0.0005, 0.1, 0.03, 0.15};
+    const double base2ref_pe[6]{0.013, -0.15, 0.1, 0.01, 0.02, 0.2};
+    return buildPumaModel(tool0_pe, base2ref_pe);
 }
 
 void applyMotorFactorOffset(aris::dynamic::Model &m, double factor, double offset) {
@@ -282,6 +279,49 @@ TEST(ModelSolverPuma, DynamicMatrixConsistency) {
         m->getInputAcc(cmd_a_fd);
         EXPECT_TRUE(aris::dynamic::s_is_equal(6, 1, cmd_a_test, cmd_a_fd, 5e-5));
     }
+}
+
+TEST(ModelSolverPuma, Tool0Base2refOffsetCoverage) {
+    const double zero[6]{0, 0, 0, 0, 0, 0};
+    const double tool0_pe[6]{-0.005, 0.05, 0.0005, 0.1, 0.03, 0.15};
+    const double base2ref_pe[6]{0.013, -0.15, 0.1, 0.01, 0.02, 0.2};
+
+    auto m_zero = buildPumaModel(zero, zero);
+    auto m_tool = buildPumaModel(tool0_pe, zero);
+    auto m_base = buildPumaModel(zero, base2ref_pe);
+
+    const double q[6]{0.17, -0.09, 0.14, -0.22, 0.19, -0.11};
+
+    double out_zero[6], out_tool[6], out_base[6];
+    EXPECT_TRUE(m_zero->forwardKinematics(q, out_zero, nullptr, q) == 0);
+    EXPECT_TRUE(m_tool->forwardKinematics(q, out_tool, nullptr, q) == 0);
+    EXPECT_TRUE(m_base->forwardKinematics(q, out_base, nullptr, q) == 0);
+
+    // tool0_pe is composed on the RIGHT of the axis-6 frame: out_tool = out_zero . tool0.
+    double tool0_pm[16], zero_pm[16], expected_pm[16], expected_pe[6];
+    aris::dynamic::s_pe2pm(tool0_pe, tool0_pm, "321");
+    aris::dynamic::s_pe2pm(out_zero, zero_pm, "321");
+    aris::dynamic::s_pm_dot_pm(zero_pm, tool0_pm, expected_pm);
+    aris::dynamic::s_pm2pe(expected_pm, expected_pe, "321");
+    EXPECT_TRUE(aris::dynamic::s_is_equal(6, 1, expected_pe, out_tool, 1e-8));
+
+    // base2ref_pe relocates the whole robot + work object in world frame, so the
+    // relative EE output is unchanged.
+    EXPECT_TRUE(aris::dynamic::s_is_equal(6, 1, out_zero, out_base, 1e-8));
+
+    // base2ref_pe shifts the absolute world poses of both the tool0 marker and the
+    // wobj0 marker by the same left-hand transform.
+    auto &ee_zero = dynamic_cast<aris::dynamic::GeneralMotion&>(m_zero->generalMotionPool().at(0));
+    auto &ee_base = dynamic_cast<aris::dynamic::GeneralMotion&>(m_base->generalMotionPool().at(0));
+
+    double base_pm[16];
+    aris::dynamic::s_pe2pm(base2ref_pe, base_pm, "321");
+
+    double expected_makI[16], expected_makJ[16];
+    aris::dynamic::s_pm_dot_pm(base_pm, *ee_zero.makI()->pm(), expected_makI);
+    aris::dynamic::s_pm_dot_pm(base_pm, *ee_zero.makJ()->pm(), expected_makJ);
+    EXPECT_TRUE(aris::dynamic::s_is_equal(16, expected_makI, *ee_base.makI()->pm(), 1e-10));
+    EXPECT_TRUE(aris::dynamic::s_is_equal(16, expected_makJ, *ee_base.makJ()->pm(), 1e-10));
 }
 
 } // namespace

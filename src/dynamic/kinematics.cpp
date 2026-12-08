@@ -2105,6 +2105,7 @@ namespace aris::dynamic{
 				if (func(dh, ee_pos, current_root, i, roots_mem) >= 0) {
 					// 采用 无穷 范数来比较两组向量，即只看差值最大的那一个数据
 					double this_norm = 0;
+					bool in_range = true;
 					
 					// 如果有周期，根据周期进行设置 //
 					if (root_periods) {
@@ -2117,10 +2118,9 @@ namespace aris::dynamic{
 							auto min_p = input_min ? input_min[j] : std::numeric_limits<double>::lowest();
 							auto max_p = input_max ? input_max[j] : std::numeric_limits<double>::max();
 							if (s_put_into_range(roots_mem[j], root_periods[j], min_p, max_p, roots_mem[j])) {
-								// 无法放到限制范围内 //
-								this_norm = std::numeric_limits<double>::infinity();
-								solution_num--;
-								continue;
+								// 无法放到限制范围内，该根整体无效 //
+								in_range = false;
+								break;
 							}
 
 							auto diff = current_root ? std::abs(roots_mem[j] - current_root[j]) : std::abs(roots_mem[j]);
@@ -2128,12 +2128,13 @@ namespace aris::dynamic{
 						}
 					}
 
-					if (max_diff_norm > this_norm) {
-						max_diff_norm = this_norm;
-						s_vc(root_size, roots_mem, input_pos);
+					if (in_range) {
+						if (max_diff_norm > this_norm) {
+							max_diff_norm = this_norm;
+							s_vc(root_size, roots_mem, input_pos);
+						}
+						++solution_num;
 					}
-
-					++solution_num;
 				}
 			}
 			return solution_num > 0 ? 0: -1;

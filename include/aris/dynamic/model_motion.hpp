@@ -160,13 +160,23 @@ namespace aris::dynamic {
 		auto mpFactor()const noexcept->double;
 		auto setMpFactor(double mp_factor)noexcept->void;
 		
-		// mp          = mp_internal / mp_offset - mp_offset
+		// mp          = mp_internal / mp_factor - mp_offset
 		// mp_internal = (mp + mp_offset) * mp_factor
 		auto mpInternal()const noexcept->double;
 		auto setMpInternal(double mp_internal)noexcept->void;
 
 		auto mp2mpInternal(double mp)const noexcept->double;
 		auto mpInternal2mp(double mp)const noexcept->double;
+
+		// mv          = mv_internal / mp_factor
+		// mv_internal = mv * mp_factor
+		auto mv2mvInternal(double mv)const noexcept->double;
+		auto mvInternal2mv(double mv_internal)const noexcept->double;
+
+		// ma          = ma_internal / mp_factor
+		// ma_internal = ma * mp_factor
+		auto ma2maInternal(double ma)const noexcept->double;
+		auto maInternal2ma(double ma_internal)const noexcept->double;
 
 		virtual ~Motion();
 		explicit Motion(const std::string &name = "motion", Marker *makI = nullptr, Marker *makJ = nullptr

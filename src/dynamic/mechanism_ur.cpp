@@ -176,14 +176,20 @@ namespace aris::dynamic{
 			return -2;
 
 
+		// 奇异位形（q3=0 或 ±π）处 acos 参数会因浮点误差略微超出 [-1,1]，
+		// 夹紧以避免产生 NaN。
+		auto clamp_acos_arg = [](double v)->double { return std::clamp(v, -1.0, 1.0); };
+		const double cos_q3 = clamp_acos_arg((L1 * L1 + L2 * L2 - l_square) / (2 * L1 * L2));
+		const double cos_q1_arg = clamp_acos_arg((l_square + L1 * L1 - L2 * L2) / (2 * l * L1));
+
 		if (which_root & 0x01){
-			q[2] = aris::PI + std::acos((L1 * L1 + L2 * L2 - l_square) / (2 * L1 * L2));
-			q[1] = std::acos((l_square + L1 * L1 - L2 * L2) / (2 * l * L1)) - std::atan2(B_pos[2], B_pos[0]);
+			q[2] = aris::PI + std::acos(cos_q3);
+			q[1] = std::acos(cos_q1_arg) - std::atan2(B_pos[2], B_pos[0]);
 			q[3] = R23456_pe[3] - q[1] - q[2];
 		}
 		else{
-			q[2] = aris::PI - std::acos((L1 * L1 + L2 * L2 - l_square) / (2 * L1 * L2));
-			q[1] = -std::acos((l_square + L1 * L1 - L2 * L2) / (2 * l * L1)) - std::atan2(B_pos[2], B_pos[0]);
+			q[2] = aris::PI - std::acos(cos_q3);
+			q[1] = -std::acos(cos_q1_arg) - std::atan2(B_pos[2], B_pos[0]);
 			q[3] = R23456_pe[3] - q[1] - q[2];
 		}
 

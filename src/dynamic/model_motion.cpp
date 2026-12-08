@@ -256,7 +256,7 @@ namespace aris::dynamic{
 		
 	}
 	auto Motion::cptPmFromP(const double* p, double* pm_i2j)const noexcept->void {
-		double mp_internal = (*p + imp_->mp_offset_)* imp_->mp_factor_;
+		double mp_internal = mp2mpInternal(*p);
 
 		double pe[6]{ 0,0,0,0,0,0 };
 		pe[axis()] = mp_internal;
@@ -273,18 +273,18 @@ namespace aris::dynamic{
 	}
 	auto Motion::cptVFromVs(const double* vs_i2j, double* v)const noexcept->void {
 		s_vs2vel(posType(), p(), vs_i2j, velType(), v);
-		v[0] /= mpFactor();
+		v[0] = mvInternal2mv(v[0]);
 	}
 	auto Motion::cptVsFromV(const double* v, double* vs_i2j)const noexcept->void {
-		double v_internal = v[0] * mpFactor();
+		double v_internal = mv2mvInternal(v[0]);
 		s_vel2vs(posType(), p(), velType(), &v_internal, vs_i2j);
 	}
 	auto Motion::cptAFromAs(const double* as_i2j, double* a)const noexcept->void {
 		s_as2acc(posType(), p(), velType(), v(), as_i2j, accType(), a);
-		a[0] /= mpFactor();
+		a[0] = maInternal2ma(a[0]);
 	}
 	auto Motion::cptAsFromA(const double* a, double* as_i2j)const noexcept->void {
-		double a_internal = a[0] * mpFactor();
+		double a_internal = ma2maInternal(a[0]);
 		s_acc2as(posType(), p(), velType(), v(), accType(), &a_internal, as_i2j);
 	}
 	auto Motion::f() const noexcept->const double* { 
@@ -357,6 +357,18 @@ namespace aris::dynamic{
 	}
 	auto Motion::mpInternal2mp(double mp_internal)const noexcept->double {
 		return mp_internal / imp_->mp_factor_ - imp_->mp_offset_;
+	}
+	auto Motion::mv2mvInternal(double mv)const noexcept->double {
+		return mv * imp_->mp_factor_;
+	}
+	auto Motion::mvInternal2mv(double mv_internal)const noexcept->double {
+		return mv_internal / imp_->mp_factor_;
+	}
+	auto Motion::ma2maInternal(double ma)const noexcept->double {
+		return ma * imp_->mp_factor_;
+	}
+	auto Motion::maInternal2ma(double ma_internal)const noexcept->double {
+		return ma_internal / imp_->mp_factor_;
 	}
 	Motion::~Motion() = default;
 	Motion::Motion(const std::string &name, Marker* makI, Marker* makJ, Size component_axis, const double *frc_coe, double mp_offset

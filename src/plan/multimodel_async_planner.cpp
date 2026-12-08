@@ -124,8 +124,8 @@ namespace aris::plan {
 
 				// 如果 ee 凭空出现，则将其 maki 和 makj 均设置
 				// 此时 order 无需改变
-				auto found_part_i = std::find(parts, parts + part_size, &tools[i]->fatherPart());
-				auto found_part_j = std::find(parts, parts + part_size, &wobjs[i]->fatherPart());
+				auto found_part_i = std::find(parts, parts + part_size, &tools[order[i]]->fatherPart());
+				auto found_part_j = std::find(parts, parts + part_size, &wobjs[order[i]]->fatherPart());
 				if (found_part_j >= parts + part_size || found_part_i >= parts + part_size){
 					return ARIS_ERROR_CODE_PLAN_TOOL_WOBJ_PART_UNRWCOGNIZED;
 				}
@@ -158,7 +158,7 @@ namespace aris::plan {
 			auto tw_id = order[i];
 
 			double relative_pm[16];
-			s_pos2pm(ee_types[i], twpos + tw_mem_pos[tw_id], relative_pm);
+			s_pos2pm(ee_types[tw_id], twpos + tw_mem_pos[tw_id], relative_pm);
 
 			auto tool_pm_in_part = *tools[tw_id]->prtPm();
 			auto wobj_pm_in_part = *wobjs[tw_id]->prtPm();
